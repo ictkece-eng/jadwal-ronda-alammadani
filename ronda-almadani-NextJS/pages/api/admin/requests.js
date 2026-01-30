@@ -1,0 +1,48 @@
+import mysql from 'mysql2/promise';
+
+export default async function handler(req, res) {
+  const db = await mysql.createConnection({
+    host: process.env.DB_HOST,
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    port: process.env.DB_PORT ? parseInt(process.env.DB_PORT) : 4000,
+    ssl: process.env.DB_SSL === 'true' ? { ca: process.env.DB_CA ? Buffer.from(process.env.DB_CA, 'base64').toString('utf-8') : undefined } : undefined,
+  });
+
+  switch (req.method) {
+    case 'GET': {
+      // Get all requests
+      const [rows] = await db.execute('SELECT * FROM requests');
+      await db.end();
+      return res.status(200).json(rows);
+    }
+    case 'POST': {
+      // Create request
+      const { user_id, date, reason, status } = req.body;
+      if (!user_id || !date || !reason) return res.status(400).json({ error: 'All fields required' });
+      await db.execute('INSERT INTO requests (user_id, date, reason, status) VALUES (?, ?, ?, ?)', [user_id, date, reason, status || 'pending']);
+      await db.end();
+      return res.status(201).json({ message: 'Request created' });
+    }
+    case 'PUT': {
+      // Update request (including approval)
+      const { id, user_id, date, reason, status } = req.body;
+      if (!id) return res.status(400).json({ error: 'ID required' });
+      await db.execute('UPDATE requests SET user_id=?, date=?, reason=?, status=? WHERE id=?', [user_id, date, reason, status, id]);
+      await db.end();
+      return res.status(200).json({ message: 'Request updated' });
+    }
+    case 'DELETE': {
+      // Delete request
+      const { id } = req.body;
+      if (!id) return res.status(400).json({ error: 'ID required' });
+      await db.execute('DELETE FROM requests WHERE id=?', [id]);
+      await db.end();
+      return res.status(200).json({ message: 'Request deleted' });
+    }
+    default:
+      await db.end();
+      return res.status(405).json({ error: 'Method not allowed' });
+  }
+}
